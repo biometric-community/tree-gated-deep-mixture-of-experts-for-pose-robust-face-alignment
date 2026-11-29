@@ -92,6 +92,7 @@ def main(argv=None):
         patch_size=int(cfg["data"].get("patch_size", 32)),
         n_rep_experts=mcfg.get("n_rep_experts"),
         n_reg_experts=mcfg.get("n_reg_experts"),
+        use_global_init=bool(mcfg.get("use_global_init", False)),
     ).to(device)
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
     model.load_state_dict(ckpt["model"])

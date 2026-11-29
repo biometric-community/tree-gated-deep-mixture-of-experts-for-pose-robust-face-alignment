@@ -32,7 +32,7 @@ class SharedPatchCNN(nn.Module):
             nn.Conv2d(c2, c3, kernel_size=3, stride=2, padding=1, bias=False),
             nn.BatchNorm2d(c3),
             nn.ReLU(inplace=True),
-            nn.Conv2d(c3, c4, kernel_size=1, stride=1, padding=0, bias=False),
+            nn.Conv2d(c3, c4, kernel_size=2, stride=1, padding=0, bias=False),
             nn.BatchNorm2d(c4),
             nn.ReLU(inplace=True),
         )

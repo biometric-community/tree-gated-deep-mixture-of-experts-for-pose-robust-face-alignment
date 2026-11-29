@@ -150,12 +150,24 @@ class PoseTreeMoE(nn.Module):
         patch_size: int = 32,
         n_rep_experts: Optional[int] = None,
         n_reg_experts: Optional[int] = None,
+        use_global_init: bool = False,
     ):
         super().__init__()
         self.n_stages = n_stages
         self.n_landmarks = n_landmarks
         self.variant = variant
+        self.use_global_init = use_global_init
         self.pose_net = PoseEstimator()
+        self.global_init = None
+        if use_global_init:
+            from torchvision import models
+
+            net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
+            in_f = net.fc.in_features
+            net.fc = nn.Linear(in_f, n_landmarks * 2)
+            nn.init.zeros_(net.fc.weight)
+            nn.init.zeros_(net.fc.bias)
+            self.global_init = net
 
         # Variant presets matching Sec. 3.5 / Table 1
         presets = {
@@ -221,6 +233,10 @@ class PoseTreeMoE(nn.Module):
             pose = self.pose_net(images)
         shape = init_shape
         stage_shapes = []
+        if self.global_init is not None:
+            rgb = images.repeat(1, 3, 1, 1) if images.shape[1] == 1 else images
+            shape = shape + self.global_init(rgb)
+            stage_shapes.append(shape)
         for stage in self.stages:
             delta, _ = stage(images, shape, pose=pose)
             shape = shape + delta
