@@ -23,7 +23,7 @@ def extract_patches(
     shapes: torch.Tensor,
     patch_size: int = 32,
 ) -> torch.Tensor:
-    """Extract shape-indexed grayscale patches (Sec. 3.2).
+    """Extract shape-indexed grayscale patches (Sec. 3.2), vectorized across landmarks.
 
     images: (B, 1, H, W) in [-1, 1]
     shapes: (B, 2P) absolute pixel coords (x0,y0,x1,y1,...)
@@ -32,26 +32,19 @@ def extract_patches(
     b, _, h, w = images.shape
     p = shapes.shape[1] // 2
     half = patch_size / 2.0
-    # grid_sample expects align_corners coords in [-1, 1]
     ys = torch.linspace(-half + 0.5, half - 0.5, patch_size, device=images.device)
     xs = torch.linspace(-half + 0.5, half - 0.5, patch_size, device=images.device)
-    gy, gx = torch.meshgrid(ys, xs, indexing="ij")
-    # (patch, patch)
-    patches = []
-    for i in range(p):
-        cx = shapes[:, 2 * i]
-        cy = shapes[:, 2 * i + 1]
-        # absolute sampling coords → normalized
-        abs_x = cx[:, None, None] + gx
-        abs_y = cy[:, None, None] + gy
-        nx = 2.0 * abs_x / max(w - 1, 1) - 1.0
-        ny = 2.0 * abs_y / max(h - 1, 1) - 1.0
-        grid = torch.stack([nx, ny], dim=-1)  # (B, ph, pw, 2)
-        patch = F.grid_sample(
-            images, grid, mode="bilinear", padding_mode="border", align_corners=True
-        )
-        patches.append(patch)
-    return torch.stack(patches, dim=1)  # (B, P, 1, ph, pw)
+    gy, gx = torch.meshgrid(ys, xs, indexing="ij")  # (ph, pw)
+    coords = shapes.view(b, p, 2)
+    abs_x = coords[:, :, 0:1, None] + gx[None, None, :, :]  # (B, P, ph, pw)
+    abs_y = coords[:, :, 1:2, None] + gy[None, None, :, :]  # (B, P, ph, pw)
+    nx = 2.0 * abs_x / max(w - 1, 1) - 1.0
+    ny = 2.0 * abs_y / max(h - 1, 1) - 1.0
+    grid = torch.stack([nx, ny], dim=-1).reshape(b, p * patch_size, patch_size, 2)
+    sampled = F.grid_sample(
+        images, grid, mode="bilinear", padding_mode="border", align_corners=True
+    )  # (B, 1, P*ph, pw)
+    return sampled.view(b, 1, p, patch_size, patch_size).permute(0, 2, 1, 3, 4).contiguous()
 
 
 class CascadeStage(nn.Module):

@@ -90,6 +90,8 @@ def main(argv=None):
         n_landmarks=int(mcfg.get("n_landmarks", 68)),
         variant=str(mcfg.get("variant", "pose_tree_moe")),
         patch_size=int(cfg["data"].get("patch_size", 32)),
+        n_rep_experts=mcfg.get("n_rep_experts"),
+        n_reg_experts=mcfg.get("n_reg_experts"),
     ).to(device)
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
     model.load_state_dict(ckpt["model"])

@@ -20,15 +20,20 @@ class SharedPatchCNN(nn.Module):
         super().__init__()
         c0, c1, c2, c3, c4 = channels
         self.conv = nn.Sequential(
-            nn.Conv2d(1, c0, kernel_size=5, stride=2, padding=2),
+            nn.Conv2d(1, c0, kernel_size=5, stride=2, padding=2, bias=False),
+            nn.BatchNorm2d(c0),
             nn.ReLU(inplace=True),
-            nn.Conv2d(c0, c1, kernel_size=5, stride=2, padding=2),
+            nn.Conv2d(c0, c1, kernel_size=5, stride=2, padding=2, bias=False),
+            nn.BatchNorm2d(c1),
             nn.ReLU(inplace=True),
-            nn.Conv2d(c1, c2, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(c1, c2, kernel_size=3, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(c2),
             nn.ReLU(inplace=True),
-            nn.Conv2d(c2, c3, kernel_size=3, stride=2, padding=1),
+            nn.Conv2d(c2, c3, kernel_size=3, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(c3),
             nn.ReLU(inplace=True),
-            nn.Conv2d(c3, c4, kernel_size=1, stride=1, padding=0),
+            nn.Conv2d(c3, c4, kernel_size=1, stride=1, padding=0, bias=False),
+            nn.BatchNorm2d(c4),
             nn.ReLU(inplace=True),
         )
         self.out_channels = c4

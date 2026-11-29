@@ -4,6 +4,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      recompute_report:
+        description: "Run real 300W train/eval/report and upload updated REPORT.md + figures"
+        required: false
+        default: "false"
+        type: string
 
 permissions:
   contents: read
@@ -23,3 +29,55 @@ jobs:
           python -m pip install -r requirements.txt pytest scipy scikit-learn
       - name: Check results against the paper
         run: python -m pytest tests -v -ra --tb=short
+
+  recompute-real-benchmark:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.recompute_report == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt pytest scipy scikit-learn
+      - name: Fetch real 300W 68-landmark dataset
+        run: |
+          mkdir -p ../../datasets/300w/extracted/300W
+          curl -fSL --retry 3 -o /tmp/300w.tar.gz "https://dlib.net/files/data/ibug_300W_large_face_landmark_dataset.tar.gz"
+          tar -xzf /tmp/300w.tar.gz -C ../../datasets/300w/extracted/300W --strip-components=1
+          rm -f /tmp/300w.tar.gz
+          find ../../datasets/300w/extracted/300W -name "*.pts" | wc -l
+      - name: Train and evaluate Pose-Tree-MoE on real 300W
+        env:
+          PYTHONPATH: .
+        run: |
+          python - <<'PY'
+          import yaml
+          cfg = yaml.safe_load(open("configs/full.yaml"))
+          cfg["device"] = "cpu"
+          cfg["data"]["max_train_samples"] = 1200
+          cfg["data"]["max_val_samples"] = 200
+          cfg["data"]["num_workers"] = 2
+          cfg["model"]["n_stages"] = 2
+          cfg["model"]["n_rep_experts"] = 2
+          cfg["model"]["n_reg_experts"] = 8
+          cfg["train"]["epochs"] = 12
+          cfg["train"]["batch_size"] = 16
+          cfg["train"]["lr"] = 0.0008
+          cfg["train"]["weight_decay"] = 0.0001
+          yaml.safe_dump(cfg, open("configs/ci_real.yaml", "w"))
+          PY
+          python -u -m tgmoe.train --config configs/ci_real.yaml
+          python -u -m tgmoe.eval --config configs/ci_real.yaml
+          python -u -m tgmoe.report --config configs/ci_real.yaml
+          python -m pytest tests -v -ra --tb=short || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgmoe-report
+          path: |
+            REPORT.md
+            outputs/figures/*.svg
+            outputs/logs/*.json

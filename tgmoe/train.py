@@ -72,6 +72,8 @@ def main(argv=None):
         n_landmarks=int(mcfg.get("n_landmarks", 68)),
         variant=str(mcfg.get("variant", "pose_tree_moe")),
         patch_size=int(cfg["data"].get("patch_size", 32)),
+        n_rep_experts=mcfg.get("n_rep_experts"),
+        n_reg_experts=mcfg.get("n_reg_experts"),
     ).to(device)
 
     tcfg = cfg["train"]
@@ -81,11 +83,12 @@ def main(argv=None):
     max_steps = args.max_steps if args.max_steps is not None else tcfg.get("max_steps")
     log_every = int(tcfg.get("log_every", 10))
 
-    opt = torch.optim.Adam(
+    opt = torch.optim.AdamW(
         model.parameters(),
         lr=lr,
-        weight_decay=float(tcfg.get("weight_decay", 0.0)),
+        weight_decay=float(tcfg.get("weight_decay", 1e-4)),
     )
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(epochs, 1), eta_min=lr * 0.05)
 
     n_params = sum(p.numel() for p in model.parameters()) / 1e6
     print(
@@ -150,6 +153,7 @@ def main(argv=None):
                 stop = True
                 break
 
+        sched.step()
         n = max(running["n"], 1)
         val_nme = eval_nme(model, val_loader, device)
         history["epochs"].append(epoch)
