@@ -15,7 +15,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from tgmoe.data.dataset_300w import build_dataloaders
+from tgmoe.data.dataset_300w import _mirror_68, build_dataloaders
 from tgmoe.metrics import nme_interpupil
 from tgmoe.models.cascade import PoseTreeMoE
 
@@ -53,6 +53,14 @@ def run_eval(model, loader, device):
         gt = batch["landmarks"].to(device)
         iod = batch["interocular"].to(device)
         pred, _, _ = model(images, init)
+        if getattr(model, "use_global_init", False) and pred.shape[1] == 136:
+            w = images.shape[-1]
+            images_f = torch.flip(images, dims=[-1])
+            pred_f, _, _ = model(images_f, init)
+            pf_np = pred_f.cpu().numpy().reshape(-1, 68, 2)
+            pf_np[:, :, 0] = (w - 1) - pf_np[:, :, 0]
+            pf_np = np.stack([_mirror_68(p) for p in pf_np], axis=0).reshape(-1, 136)
+            pred = 0.5 * (pred + torch.from_numpy(pf_np).to(pred.device, dtype=pred.dtype))
         nme = (nme_interpupil(pred, gt, iod) * 100.0).cpu().numpy()
         all_nme.extend(nme.tolist())
         paths.extend(batch["path"])

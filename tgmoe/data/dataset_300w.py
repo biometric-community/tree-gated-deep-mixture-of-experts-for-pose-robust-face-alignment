@@ -115,17 +115,48 @@ class Face300WDataset(Dataset):
         img_path, pts_path = self.samples[idx]
         img, pts = self._load(img_path, pts_path)
 
-        # Augmentation (Sec. 3.5): translate, scale, horizontal flip
+        # Augmentation (Sec. 3.5): joint affine (rotate/scale/translate) + flip + photometric
         scale = 1.0
         tx = ty = 0.0
         flip = False
         if self.augment:
+            angle = float(self.rng.uniform(-22.0, 22.0))
+            ascale = float(self.rng.uniform(0.90, 1.10))
+            atx = float(self.rng.uniform(-6.0, 6.0))
+            aty = float(self.rng.uniform(-6.0, 6.0))
+            rad = math.radians(angle)
+            cos_a = math.cos(rad) * ascale
+            sin_a = math.sin(rad) * ascale
+            cx = (self.image_size - 1) / 2.0
+            cy = (self.image_size - 1) / 2.0
+            # Forward affine on landmarks: p' = M @ (p - c) + c + t
+            M = np.array([[cos_a, -sin_a], [sin_a, cos_a]], dtype=np.float32)
+            pts = (pts - np.array([cx, cy], dtype=np.float32)) @ M.T + np.array(
+                [cx + atx, cy + aty], dtype=np.float32
+            )
+            # Inverse affine for PIL.Image.transform (maps dst -> src)
+            inv_s = 1.0 / max(ascale, 1e-6)
+            ic = math.cos(-rad) * inv_s
+            is_ = math.sin(-rad) * inv_s
+            bx = cx - ic * (cx + atx) + is_ * (cy + aty)
+            by = cy - is_ * (cx + atx) - ic * (cy + aty)
+            img = img.transform(
+                img.size,
+                Image.AFFINE,
+                (ic, -is_, bx, is_, ic, by),
+                resample=Image.BILINEAR,
+            )
+
             scale = float(self.rng.normal(1.0, 0.1))
             tx = float(self.rng.normal(0.0, 10.0))
             ty = float(self.rng.normal(0.0, 10.0))
             flip = bool(self.rng.rand() < 0.5)
 
         arr = np.asarray(img, dtype=np.float32) / 127.5 - 1.0  # [-1, 1]
+        if self.augment:
+            contrast = float(self.rng.uniform(0.85, 1.15))
+            bright = float(self.rng.uniform(-0.10, 0.10))
+            arr = np.clip(arr * contrast + bright, -1.0, 1.0)
         if flip:
             arr = arr[:, ::-1].copy()
             pts = pts.copy()

@@ -140,7 +140,7 @@ class CascadeStage(nn.Module):
 
 
 class SpatialLandmarkInit(nn.Module):
-    """Pretrained ResNet-18 + 2D SoftArgmax (DSNT) global landmark initializer."""
+    """Pretrained ResNet-18 + FPN skip decoder + 2D SoftArgmax (DSNT) initializer."""
 
     def __init__(self, n_landmarks: int = 68):
         super().__init__()
@@ -152,11 +152,21 @@ class SpatialLandmarkInit(nn.Module):
         self.layer2 = net.layer2
         self.layer3 = net.layer3
         self.layer4 = net.layer4
-        self.decoder = nn.Sequential(
+        self.lat3 = nn.Conv2d(256, 256, kernel_size=1)
+        self.lat2 = nn.Conv2d(128, 128, kernel_size=1)
+        self.up4 = nn.Sequential(
             nn.ConvTranspose2d(512, 256, kernel_size=4, stride=2, padding=1, bias=False),
             nn.BatchNorm2d(256),
             nn.ReLU(inplace=True),
+        )
+        self.up3 = nn.Sequential(
             nn.ConvTranspose2d(256, 128, kernel_size=4, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True),
+        )
+        self.head = nn.Sequential(
+            nn.Dropout2d(0.1),
+            nn.Conv2d(128, 128, kernel_size=3, padding=1, bias=False),
             nn.BatchNorm2d(128),
             nn.ReLU(inplace=True),
             nn.Conv2d(128, n_landmarks, kernel_size=1),
@@ -169,11 +179,15 @@ class SpatialLandmarkInit(nn.Module):
         rgb = images.repeat(1, 3, 1, 1) if c == 1 else images
         x = (rgb * 0.5 + 0.5 - self.mean) / self.std
         x = self.stem(x)
-        x = self.layer1(x)
-        x = self.layer2(x)
-        x = self.layer3(x)
-        x = self.layer4(x)
-        hm = self.decoder(x)  # (B, P, hh, hw)
+        c1 = self.layer1(x)
+        c2 = self.layer2(c1)
+        c3 = self.layer3(c2)
+        c4 = self.layer4(c3)
+        d3 = self.up4(c4)
+        d3 = d3 + F.interpolate(self.lat3(c3), size=d3.shape[-2:], mode="bilinear", align_corners=False)
+        d2 = self.up3(d3)
+        d2 = d2 + F.interpolate(self.lat2(c2), size=d2.shape[-2:], mode="bilinear", align_corners=False)
+        hm = self.head(d2)  # (B, P, hh, hw)
         _, p, hh, hw = hm.shape
         prob = F.softmax(hm.view(b, p, hh * hw), dim=-1).view(b, p, hh, hw)
         xs = torch.linspace(0.0, float(w - 1), hw, device=images.device).view(1, 1, 1, hw)
