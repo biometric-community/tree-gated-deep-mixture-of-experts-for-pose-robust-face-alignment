@@ -26,7 +26,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r requirements.txt pytest scipy scikit-learn
+          python -m pip install -r requirements.txt pytest scipy scikit-learn requests tqdm
+          python -m pip install facenet-pytorch --no-deps
       - name: Check results against the paper
         run: python -m pytest tests -v -ra --tb=short
 
@@ -42,7 +43,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r requirements.txt pytest scipy scikit-learn
+          python -m pip install -r requirements.txt pytest scipy scikit-learn requests tqdm
+          python -m pip install facenet-pytorch --no-deps
       - name: Fetch real 300W 68-landmark dataset
         run: |
           mkdir -p ../../datasets/300w/extracted/300W
@@ -65,7 +67,7 @@ jobs:
           cfg["model"]["n_rep_experts"] = 2
           cfg["model"]["n_reg_experts"] = 8
           cfg["model"]["use_global_init"] = True
-          cfg["train"]["epochs"] = 20
+          cfg["train"]["epochs"] = 30
           cfg["train"]["batch_size"] = 16
           cfg["train"]["lr"] = 0.001
           cfg["train"]["weight_decay"] = 0.0001

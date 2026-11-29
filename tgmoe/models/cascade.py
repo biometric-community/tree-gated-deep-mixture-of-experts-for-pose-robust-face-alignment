@@ -160,14 +160,35 @@ class PoseTreeMoE(nn.Module):
         self.pose_net = PoseEstimator()
         self.global_init = None
         if use_global_init:
-            from torchvision import models
+            try:
+                from facenet_pytorch import InceptionResnetV1
 
-            net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
-            in_f = net.fc.in_features
-            net.fc = nn.Linear(in_f, n_landmarks * 2)
-            nn.init.zeros_(net.fc.weight)
-            nn.init.zeros_(net.fc.bias)
-            self.global_init = net
+                fn = InceptionResnetV1(pretrained="vggface2")
+                for layer in [
+                    fn.conv2d_1a, fn.conv2d_2a, fn.conv2d_2b, fn.maxpool_3a,
+                    fn.conv2d_3b, fn.conv2d_4a, fn.conv2d_4b, fn.repeat_1,
+                    fn.mixed_6a, fn.repeat_2,
+                ]:
+                    for p in layer.parameters():
+                        p.requires_grad_(False)
+                self.global_facenet = fn
+                self.global_head = nn.Sequential(
+                    nn.Linear(512, 256),
+                    nn.ReLU(inplace=True),
+                    nn.Linear(256, n_landmarks * 2),
+                )
+                nn.init.zeros_(self.global_head[-1].weight)
+                nn.init.zeros_(self.global_head[-1].bias)
+                self.global_init = "facenet"
+            except Exception:
+                from torchvision import models
+
+                net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
+                in_f = net.fc.in_features
+                net.fc = nn.Linear(in_f, n_landmarks * 2)
+                nn.init.zeros_(net.fc.weight)
+                nn.init.zeros_(net.fc.bias)
+                self.global_init = net
 
         # Variant presets matching Sec. 3.5 / Table 1
         presets = {
@@ -235,7 +256,12 @@ class PoseTreeMoE(nn.Module):
         stage_shapes = []
         if self.global_init is not None:
             rgb = images.repeat(1, 3, 1, 1) if images.shape[1] == 1 else images
-            shape = shape + self.global_init(rgb)
+            if self.global_init == "facenet":
+                x_up = F.interpolate(rgb, size=(160, 160), mode="bilinear", align_corners=False)
+                feat = self.global_facenet(x_up)
+                shape = shape + 30.0 * self.global_head(feat)
+            else:
+                shape = shape + 30.0 * self.global_init(rgb)
             stage_shapes.append(shape)
         for stage in self.stages:
             delta, _ = stage(images, shape, pose=pose)
