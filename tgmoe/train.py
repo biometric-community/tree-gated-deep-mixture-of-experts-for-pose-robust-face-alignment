@@ -123,7 +123,10 @@ def main(argv=None):
 
             pred, stage_shapes, pred_pose = model(images, init)
             # Supervise every cascade stage (coarse-to-fine residual learning).
-            lm = sum(landmark_l2(s, gt) for s in stage_shapes) / max(len(stage_shapes), 1)
+            lm = sum(
+                torch.nn.functional.smooth_l1_loss(s, gt, beta=2.0)
+                for s in stage_shapes
+            ) / max(len(stage_shapes), 1)
             losses = total_loss(pred, gt, pred_pose, gt_pose, pose_weight=pose_w)
             pose_term = losses.get("pose_l2")
             if pose_term is not None and pose_w > 0:

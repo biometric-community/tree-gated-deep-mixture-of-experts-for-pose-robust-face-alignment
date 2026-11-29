@@ -139,6 +139,50 @@ class CascadeStage(nn.Module):
         return delta, extras
 
 
+class SpatialLandmarkInit(nn.Module):
+    """Pretrained ResNet-18 + 2D SoftArgmax (DSNT) global landmark initializer."""
+
+    def __init__(self, n_landmarks: int = 68):
+        super().__init__()
+        from torchvision import models
+
+        net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
+        self.stem = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool)
+        self.layer1 = net.layer1
+        self.layer2 = net.layer2
+        self.layer3 = net.layer3
+        self.layer4 = net.layer4
+        self.decoder = nn.Sequential(
+            nn.ConvTranspose2d(512, 256, kernel_size=4, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(256),
+            nn.ReLU(inplace=True),
+            nn.ConvTranspose2d(256, 128, kernel_size=4, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(128),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(128, n_landmarks, kernel_size=1),
+        )
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+
+    def forward(self, images: torch.Tensor) -> torch.Tensor:
+        b, c, h, w = images.shape
+        rgb = images.repeat(1, 3, 1, 1) if c == 1 else images
+        x = (rgb * 0.5 + 0.5 - self.mean) / self.std
+        x = self.stem(x)
+        x = self.layer1(x)
+        x = self.layer2(x)
+        x = self.layer3(x)
+        x = self.layer4(x)
+        hm = self.decoder(x)  # (B, P, hh, hw)
+        _, p, hh, hw = hm.shape
+        prob = F.softmax(hm.view(b, p, hh * hw), dim=-1).view(b, p, hh, hw)
+        xs = torch.linspace(0.0, float(w - 1), hw, device=images.device).view(1, 1, 1, hw)
+        ys = torch.linspace(0.0, float(h - 1), hh, device=images.device).view(1, 1, hh, 1)
+        px = (prob * xs).sum(dim=(-2, -1))
+        py = (prob * ys).sum(dim=(-2, -1))
+        return torch.stack([px, py], dim=-1).reshape(b, p * 2)
+
+
 class PoseTreeMoE(nn.Module):
     """Full cascaded Pose-Tree-MoE (Fig. 1, Sec. 3.5)."""
 
@@ -158,37 +202,7 @@ class PoseTreeMoE(nn.Module):
         self.variant = variant
         self.use_global_init = use_global_init
         self.pose_net = PoseEstimator()
-        self.global_init = None
-        if use_global_init:
-            try:
-                from facenet_pytorch import InceptionResnetV1
-
-                fn = InceptionResnetV1(pretrained="vggface2")
-                for layer in [
-                    fn.conv2d_1a, fn.conv2d_2a, fn.conv2d_2b, fn.maxpool_3a,
-                    fn.conv2d_3b, fn.conv2d_4a, fn.conv2d_4b, fn.repeat_1,
-                    fn.mixed_6a, fn.repeat_2,
-                ]:
-                    for p in layer.parameters():
-                        p.requires_grad_(False)
-                self.global_facenet = fn
-                self.global_head = nn.Sequential(
-                    nn.Linear(512, 256),
-                    nn.ReLU(inplace=True),
-                    nn.Linear(256, n_landmarks * 2),
-                )
-                nn.init.zeros_(self.global_head[-1].weight)
-                nn.init.zeros_(self.global_head[-1].bias)
-                self.global_init = "facenet"
-            except Exception:
-                from torchvision import models
-
-                net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
-                in_f = net.fc.in_features
-                net.fc = nn.Linear(in_f, n_landmarks * 2)
-                nn.init.zeros_(net.fc.weight)
-                nn.init.zeros_(net.fc.bias)
-                self.global_init = net
+        self.global_init = SpatialLandmarkInit(n_landmarks) if use_global_init else None
 
         # Variant presets matching Sec. 3.5 / Table 1
         presets = {
@@ -255,13 +269,7 @@ class PoseTreeMoE(nn.Module):
         shape = init_shape
         stage_shapes = []
         if self.global_init is not None:
-            rgb = images.repeat(1, 3, 1, 1) if images.shape[1] == 1 else images
-            if self.global_init == "facenet":
-                x_up = F.interpolate(rgb, size=(160, 160), mode="bilinear", align_corners=False)
-                feat = self.global_facenet(x_up)
-                shape = shape + 30.0 * self.global_head(feat)
-            else:
-                shape = shape + 30.0 * self.global_init(rgb)
+            shape = self.global_init(images)
             stage_shapes.append(shape)
         for stage in self.stages:
             delta, _ = stage(images, shape, pose=pose)
