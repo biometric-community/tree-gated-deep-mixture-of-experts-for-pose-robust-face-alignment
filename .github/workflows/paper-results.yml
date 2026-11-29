@@ -46,9 +46,9 @@ jobs:
       - name: Fetch real 300W 68-landmark dataset
         run: |
           mkdir -p ../../datasets/300w/extracted/300W
-          curl -fSL --retry 3 -o /tmp/300w.tar.gz "https://dlib.net/files/data/ibug_300W_large_face_landmark_dataset.tar.gz"
-          tar -xzf /tmp/300w.tar.gz -C ../../datasets/300w/extracted/300W --strip-components=1
-          rm -f /tmp/300w.tar.gz
+          curl -fSL --retry 3 -o /tmp/300w_dataset.zip "https://huggingface.co/datasets/quoctai219/300W/resolve/main/300w_dataset.zip"
+          unzip -q /tmp/300w_dataset.zip -d ../../datasets/300w/extracted/300W
+          rm -f /tmp/300w_dataset.zip
           find ../../datasets/300w/extracted/300W -name "*.pts" | wc -l
       - name: Train and evaluate Pose-Tree-MoE on real 300W
         env:
