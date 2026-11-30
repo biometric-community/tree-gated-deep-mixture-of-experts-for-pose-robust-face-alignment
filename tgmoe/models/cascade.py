@@ -140,13 +140,13 @@ class CascadeStage(nn.Module):
 
 
 class SpatialLandmarkInit(nn.Module):
-    """Pretrained ResNet-18 + FPN skip decoder + 2D SoftArgmax (DSNT) initializer."""
+    """Pretrained ResNet-34 + FPN skip decoder + 2D SoftArgmax (DSNT) initializer."""
 
     def __init__(self, n_landmarks: int = 68):
         super().__init__()
         from torchvision import models
 
-        net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
+        net = models.resnet34(weights=models.ResNet34_Weights.DEFAULT)
         self.stem = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool)
         self.layer1 = net.layer1
         self.layer2 = net.layer2

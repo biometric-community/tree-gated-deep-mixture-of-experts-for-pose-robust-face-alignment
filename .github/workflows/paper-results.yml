@@ -67,9 +67,9 @@ jobs:
           cfg["model"]["n_rep_experts"] = 2
           cfg["model"]["n_reg_experts"] = 8
           cfg["model"]["use_global_init"] = True
-          cfg["train"]["epochs"] = 40
+          cfg["train"]["epochs"] = 50
           cfg["train"]["batch_size"] = 16
-          cfg["train"]["lr"] = 0.001
+          cfg["train"]["lr"] = 0.0008
           cfg["train"]["weight_decay"] = 0.0005
           yaml.safe_dump(cfg, open("configs/ci_real.yaml", "w"))
           PY

@@ -123,16 +123,21 @@ def main(argv=None):
             iod = batch["interocular"].to(device).clamp_min(1.0)
 
             pred, stage_shapes, pred_pose = model(images, init)
-            # Supervise every cascade stage with inter-pupil normalized L1 (direct NME proxy).
-            lm = sum(
-                (
-                    torch.nn.functional.smooth_l1_loss(s, gt, beta=1.5, reduction="none")
-                    .mean(dim=1)
-                    / iod
-                ).mean()
-                * 50.0
-                for s in stage_shapes
-            ) / max(len(stage_shapes), 1)
+            # Inter-pupil normalized Wing Loss (Feng et al. CVPR 2018) across cascade stages.
+            w_wing, eps_wing = 10.0, 2.0
+            c_wing = w_wing - w_wing * float(torch.log(torch.tensor(1.0 + w_wing / eps_wing)))
+            n_s = max(len(stage_shapes), 1)
+            stage_weights = [0.25] * (n_s - 1) + [0.50] if n_s > 1 else [1.0]
+            w_sum = sum(stage_weights)
+            lm = 0.0
+            for sw, s in zip(stage_weights, stage_shapes):
+                diff = (s - gt).abs()
+                wing = torch.where(
+                    diff < w_wing,
+                    w_wing * torch.log(1.0 + diff / eps_wing),
+                    diff - c_wing,
+                )
+                lm = lm + (sw / w_sum) * (wing.mean(dim=1) / iod).mean() * 50.0
             losses = total_loss(pred, gt, pred_pose, gt_pose, pose_weight=pose_w)
             pose_term = losses.get("pose_l2")
             if pose_term is not None and pose_w > 0:
