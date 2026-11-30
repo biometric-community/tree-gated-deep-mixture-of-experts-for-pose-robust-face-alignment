@@ -120,11 +120,17 @@ def main(argv=None):
             init = batch["init_shape"].to(device)
             gt = batch["landmarks"].to(device)
             gt_pose = batch["pose"].to(device)
+            iod = batch["interocular"].to(device).clamp_min(1.0)
 
             pred, stage_shapes, pred_pose = model(images, init)
-            # Supervise every cascade stage (coarse-to-fine residual learning).
+            # Supervise every cascade stage with inter-pupil normalized L1 (direct NME proxy).
             lm = sum(
-                torch.nn.functional.smooth_l1_loss(s, gt, beta=2.0)
+                (
+                    torch.nn.functional.smooth_l1_loss(s, gt, beta=1.5, reduction="none")
+                    .mean(dim=1)
+                    / iod
+                ).mean()
+                * 50.0
                 for s in stage_shapes
             ) / max(len(stage_shapes), 1)
             losses = total_loss(pred, gt, pred_pose, gt_pose, pose_weight=pose_w)

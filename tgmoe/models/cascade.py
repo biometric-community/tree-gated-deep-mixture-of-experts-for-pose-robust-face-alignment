@@ -154,6 +154,7 @@ class SpatialLandmarkInit(nn.Module):
         self.layer4 = net.layer4
         self.lat3 = nn.Conv2d(256, 256, kernel_size=1)
         self.lat2 = nn.Conv2d(128, 128, kernel_size=1)
+        self.lat1 = nn.Conv2d(64, 64, kernel_size=1)
         self.up4 = nn.Sequential(
             nn.ConvTranspose2d(512, 256, kernel_size=4, stride=2, padding=1, bias=False),
             nn.BatchNorm2d(256),
@@ -164,12 +165,17 @@ class SpatialLandmarkInit(nn.Module):
             nn.BatchNorm2d(128),
             nn.ReLU(inplace=True),
         )
+        self.up2 = nn.Sequential(
+            nn.ConvTranspose2d(128, 64, kernel_size=4, stride=2, padding=1, bias=False),
+            nn.BatchNorm2d(64),
+            nn.ReLU(inplace=True),
+        )
         self.head = nn.Sequential(
             nn.Dropout2d(0.1),
-            nn.Conv2d(128, 128, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(128),
+            nn.Conv2d(64, 64, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(64),
             nn.ReLU(inplace=True),
-            nn.Conv2d(128, n_landmarks, kernel_size=1),
+            nn.Conv2d(64, n_landmarks, kernel_size=1),
         )
         self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
         self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
@@ -187,7 +193,9 @@ class SpatialLandmarkInit(nn.Module):
         d3 = d3 + F.interpolate(self.lat3(c3), size=d3.shape[-2:], mode="bilinear", align_corners=False)
         d2 = self.up3(d3)
         d2 = d2 + F.interpolate(self.lat2(c2), size=d2.shape[-2:], mode="bilinear", align_corners=False)
-        hm = self.head(d2)  # (B, P, hh, hw)
+        d1 = self.up2(d2)
+        d1 = d1 + F.interpolate(self.lat1(c1), size=d1.shape[-2:], mode="bilinear", align_corners=False)
+        hm = self.head(d1)  # (B, P, 40, 40)
         _, p, hh, hw = hm.shape
         prob = F.softmax(hm.view(b, p, hh * hw), dim=-1).view(b, p, hh, hw)
         xs = torch.linspace(0.0, float(w - 1), hw, device=images.device).view(1, 1, 1, hw)

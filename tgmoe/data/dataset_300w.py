@@ -120,10 +120,10 @@ class Face300WDataset(Dataset):
         tx = ty = 0.0
         flip = False
         if self.augment:
-            angle = float(self.rng.uniform(-22.0, 22.0))
-            ascale = float(self.rng.uniform(0.90, 1.10))
-            atx = float(self.rng.uniform(-6.0, 6.0))
-            aty = float(self.rng.uniform(-6.0, 6.0))
+            angle = float(self.rng.uniform(-15.0, 15.0))
+            ascale = float(self.rng.uniform(0.92, 1.08))
+            atx = float(self.rng.uniform(-4.0, 4.0))
+            aty = float(self.rng.uniform(-4.0, 4.0))
             rad = math.radians(angle)
             cos_a = math.cos(rad) * ascale
             sin_a = math.sin(rad) * ascale
