@@ -5,24 +5,20 @@ Rebuilt from Arnaud, Dapogny & Bailly, *Tree-gated Deep Mixture-of-Experts For P
 ## Setup
 
 - Variant: `pose_tree_moe`
-- Parameters: 72.98M
-- Train / val images: 480 / 120
-- Data root: `/data1/public/tbiom/projects/datasets/300w/extracted/300W`
-- Epochs / steps: 25 / 1500
-- Device: `cuda:0`
-- Best val NME (inter-pupil %): **21.486**
-
-## Dataset size gate
-
-- Total bytes: 4285214098 (3.9909 GiB)
-- Decision: `full_train`
+- Parameters: 29.15M
+- Train / val / test images: 420 / 60 / 120
+- Data root: `/home/runner/work/datasets/300w/extracted/300W`
+- Epochs / steps: 50 / 1350
+- Device: `cpu`
+- Best val NME (inter-pupil %): **8.995**
 
 ## Metrics
 
 | Split | N images | Mean NME (%) | Median NME (%) |
 |-------|----------|--------------|----------------|
-| val | 120 | 21.486 | 19.979 |
-| train | 480 | 26.697 | 22.893 |
+| test | 120 | 8.351 | 8.051 |
+| val | 60 | 8.501 | 7.490 |
+| train | 420 | 6.220 | 5.882 |
 
 ## Figures
 
